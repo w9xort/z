@@ -1,0 +1,349 @@
+--// Nyx v1.1 | Madium Executor | Hardcoded ESP
+--// tg:@uxiot | [💤]Wraith
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local Camera = Workspace.CurrentCamera
+
+local LocalPlayer = Players.LocalPlayer
+local Character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+local Humanoid = Character:WaitForChild("Humanoid")
+local RootPart = Character:WaitForChild("HumanoidRootPart")
+
+--// CONFIG (Hardcoded)
+local ESP_ENABLED = true
+local TEAM_CHECK = true
+local BOX_ENABLED = true
+local HP_ENABLED = true
+local SKELETON_ENABLED = true
+local TRACERS_ENABLED = false
+local BOX_COLOR = Color3.fromRGB(0, 255, 255)
+local SKELETON_COLOR = Color3.fromRGB(255, 255, 255)
+local TRACER_COLOR = Color3.fromRGB(255, 255, 255)
+
+--// Drawing Objects Storage
+local ESPObjects = {}
+
+--// Skeleton Joint Mapping
+local SkeletonJoints = {
+    {"Head", "UpperTorso"},
+    {"UpperTorso", "LowerTorso"},
+    {"UpperTorso", "RightUpperArm"},
+    {"RightUpperArm", "RightLowerArm"},
+    {"RightLowerArm", "RightHand"},
+    {"UpperTorso", "LeftUpperArm"},
+    {"LeftUpperArm", "LeftLowerArm"},
+    {"LeftLowerArm", "LeftHand"},
+    {"LowerTorso", "RightUpperLeg"},
+    {"RightUpperLeg", "RightLowerLeg"},
+    {"RightLowerLeg", "RightFoot"},
+    {"LowerTorso", "LeftUpperLeg"},
+    {"LeftUpperLeg", "LeftLowerLeg"},
+    {"LeftLowerLeg", "LeftFoot"},
+    {"Head", "Torso"},
+    {"Torso", "Right Arm"},
+    {"Right Arm", "Right Leg"},
+    {"Torso", "Left Arm"},
+    {"Left Arm", "Left Leg"},
+    {"Torso", "Right Leg"},
+    {"Torso", "Left Leg"},
+}
+
+--// Utility Functions
+local function IsTeamMate(Player)
+    if not TEAM_CHECK then return false end
+    if LocalPlayer.Team and Player.Team then
+        return LocalPlayer.Team == Player.Team
+    end
+    return false
+end
+
+local function GetCharacter(Player)
+    return Player.Character
+end
+
+local function GetHumanoid(Player)
+    local Char = GetCharacter(Player)
+    if Char then
+        return Char:FindFirstChildOfClass("Humanoid")
+    end
+    return nil
+end
+
+local function GetRootPart(Player)
+    local Char = GetCharacter(Player)
+    if Char then
+        return Char:FindFirstChild("HumanoidRootPart")
+    end
+    return nil
+end
+
+local function ClearPlayerESP(Player)
+    local Objects = ESPObjects[Player]
+    if not Objects then return end
+    
+    for Key, Value in pairs(Objects) do
+        if typeof(Value) == "table" then
+            for _, Sub in pairs(Value) do
+                if Sub and Sub.Remove then
+                    pcall(function() Sub:Remove() end)
+                end
+            end
+        elseif Value and Value.Remove then
+            pcall(function() Value:Remove() end)
+        end
+    end
+    
+    ESPObjects[Player] = nil
+end
+
+local function CreateESPObject(Player)
+    if Player == LocalPlayer then return end
+    if ESPObjects[Player] then return end
+    
+    local Objects = {
+        Box = Drawing.new("Square"),
+        BoxOutline = Drawing.new("Square"),
+        HPBar = Drawing.new("Square"),
+        HPBarOutline = Drawing.new("Square"),
+        Tracer = Drawing.new("Line"),
+        SkeletonLines = {},
+    }
+    
+    Objects.Box.Thickness = 1
+    Objects.Box.Filled = false
+    Objects.Box.Color = BOX_COLOR
+    Objects.Box.Visible = false
+    Objects.Box.ZIndex = 2
+    
+    Objects.BoxOutline.Thickness = 3
+    Objects.BoxOutline.Filled = false
+    Objects.BoxOutline.Color = Color3.fromRGB(0, 0, 0)
+    Objects.BoxOutline.Visible = false
+    Objects.BoxOutline.ZIndex = 1
+    
+    Objects.Tracer.Thickness = 1
+    Objects.Tracer.Color = TRACER_COLOR
+    Objects.Tracer.Visible = false
+    
+    Objects.HPBar.Thickness = 1
+    Objects.HPBar.Filled = true
+    Objects.HPBar.Color = Color3.fromRGB(0, 255, 0)
+    Objects.HPBar.Visible = false
+    
+    Objects.HPBarOutline.Thickness = 1
+    Objects.HPBarOutline.Filled = false
+    Objects.HPBarOutline.Color = Color3.fromRGB(0, 0, 0)
+    Objects.HPBarOutline.Visible = false
+    
+    for i = 1, 20 do
+        local Line = Drawing.new("Line")
+        Line.Thickness = 1.5
+        Line.Color = SKELETON_COLOR
+        Line.Visible = false
+        table.insert(Objects.SkeletonLines, Line)
+    end
+    
+    ESPObjects[Player] = Objects
+end
+
+--// Main ESP Update
+local function UpdateESP()
+    if not ESP_ENABLED then
+        for Player, Objects in pairs(ESPObjects) do
+            for Key, Value in pairs(Objects) do
+                if typeof(Value) == "table" then
+                    for _, Sub in pairs(Value) do
+                        if Sub and Sub.Visible ~= nil then Sub.Visible = false end
+                    end
+                elseif Value and Value.Visible ~= nil then
+                    Value.Visible = false
+                end
+            end
+        end
+        return
+    end
+    
+    for Player, Objects in pairs(ESPObjects) do
+        -- Auto team check refresh
+        if IsTeamMate(Player) then
+            for Key, Value in pairs(Objects) do
+                if typeof(Value) == "table" then
+                    for _, Sub in pairs(Value) do
+                        if Sub and Sub.Visible ~= nil then Sub.Visible = false end
+                    end
+                elseif Value and Sub.Visible ~= nil then
+                    Value.Visible = false
+                end
+            end
+            continue
+        end
+        
+        local Char = GetCharacter(Player)
+        local Humanoid = GetHumanoid(Player)
+        local RootPart = GetRootPart(Player)
+        
+        if not Char or not Humanoid or not RootPart or Humanoid.Health <= 0 then
+            for Key, Value in pairs(Objects) do
+                if typeof(Value) == "table" then
+                    for _, Sub in pairs(Value) do
+                        if Sub and Sub.Visible ~= nil then Sub.Visible = false end
+                    end
+                elseif Value and Value.Visible ~= nil then
+                    Value.Visible = false
+                end
+            end
+            continue
+        end
+        
+        local Pos, OnScreen = Camera:WorldToViewportPoint(RootPart.Position)
+        if not OnScreen then
+            for Key, Value in pairs(Objects) do
+                if typeof(Value) == "table" then
+                    for _, Sub in pairs(Value) do
+                        if Sub and Sub.Visible ~= nil then Sub.Visible = false end
+                    end
+                elseif Value and Value.Visible ~= nil then
+                    Value.Visible = false
+                end
+            end
+            continue
+        end
+        
+        local Size = Vector3.new(4, 5, 0)
+        local Top = Camera:WorldToViewportPoint(RootPart.Position + Vector3.new(0, Size.Y/2, 0))
+        local Bottom = Camera:WorldToViewportPoint(RootPart.Position - Vector3.new(0, Size.Y/2, 0))
+        local Height = math.abs(Top.Y - Bottom.Y)
+        local Width = Height / 2
+        
+        local BoxX = Pos.X - Width / 2
+        local BoxY = Pos.Y - Height / 2
+        
+        -- Box ESP
+        if BOX_ENABLED then
+            Objects.Box.Size = Vector2.new(Width, Height)
+            Objects.Box.Position = Vector2.new(BoxX, BoxY)
+            Objects.Box.Color = BOX_COLOR
+            Objects.Box.Visible = true
+            
+            Objects.BoxOutline.Size = Vector2.new(Width, Height)
+            Objects.BoxOutline.Position = Vector2.new(BoxX, BoxY)
+            Objects.BoxOutline.Visible = true
+        else
+            Objects.Box.Visible = false
+            Objects.BoxOutline.Visible = false
+        end
+        
+        -- Tracers
+        if TRACERS_ENABLED then
+            Objects.Tracer.From = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y)
+            Objects.Tracer.To = Vector2.new(Pos.X, Pos.Y)
+            Objects.Tracer.Visible = true
+        else
+            Objects.Tracer.Visible = false
+        end
+        
+        -- HP Bar
+        if HP_ENABLED then
+            local HealthPercent = math.clamp(Humanoid.Health / Humanoid.MaxHealth, 0, 1)
+            local BarHeight = Height
+            local BarWidth = 3
+            local BarX = BoxX - BarWidth - 2
+            local BarY = BoxY
+            
+            Objects.HPBarOutline.Size = Vector2.new(BarWidth, BarHeight)
+            Objects.HPBarOutline.Position = Vector2.new(BarX, BarY)
+            Objects.HPBarOutline.Visible = true
+            
+            Objects.HPBar.Size = Vector2.new(BarWidth, BarHeight * HealthPercent)
+            Objects.HPBar.Position = Vector2.new(BarX, BarY + BarHeight * (1 - HealthPercent))
+            Objects.HPBar.Color = Color3.fromRGB(255 * (1 - HealthPercent), 255 * HealthPercent, 0)
+            Objects.HPBar.Visible = true
+        else
+            Objects.HPBar.Visible = false
+            Objects.HPBarOutline.Visible = false
+        end
+        
+        -- Skeleton ESP
+        if SKELETON_ENABLED then
+            local LineIndex = 1
+            for _, JointPair in pairs(SkeletonJoints) do
+                local PartA = Char:FindFirstChild(JointPair[1])
+                local PartB = Char:FindFirstChild(JointPair[2])
+                
+                if PartA and PartB and LineIndex <= #Objects.SkeletonLines then
+                    local PosA, OnScreenA = Camera:WorldToViewportPoint(PartA.Position)
+                    local PosB, OnScreenB = Camera:WorldToViewportPoint(PartB.Position)
+                    
+                    local Line = Objects.SkeletonLines[LineIndex]
+                    if OnScreenA and OnScreenB then
+                        Line.From = Vector2.new(PosA.X, PosA.Y)
+                        Line.To = Vector2.new(PosB.X, PosB.Y)
+                        Line.Color = SKELETON_COLOR
+                        Line.Visible = true
+                    else
+                        Line.Visible = false
+                    end
+                    LineIndex = LineIndex + 1
+                end
+            end
+            for i = LineIndex, #Objects.SkeletonLines do
+                Objects.SkeletonLines[i].Visible = false
+            end
+        else
+            for _, Line in pairs(Objects.SkeletonLines) do
+                Line.Visible = false
+            end
+        end
+    end
+end
+
+--// Player management
+for _, Player in pairs(Players:GetPlayers()) do
+    if Player ~= LocalPlayer then
+        CreateESPObject(Player)
+    end
+end
+
+Players.PlayerAdded:Connect(function(Player)
+    CreateESPObject(Player)
+end)
+
+Players.PlayerRemoving:Connect(function(Player)
+    ClearPlayerESP(Player)
+end)
+
+--// Auto refresh team check (every 2 seconds)
+task.spawn(function()
+    while true do
+        task.wait(2)
+        for Player, _ in pairs(ESPObjects) do
+            if IsTeamMate(Player) then
+                ClearPlayerESP(Player)
+            end
+        end
+    end
+end)
+
+--// Character refresh handler
+LocalPlayer.CharacterAdded:Connect(function(NewChar)
+    Character = NewChar
+    Humanoid = NewChar:WaitForChild("Humanoid")
+    RootPart = NewChar:WaitForChild("HumanoidRootPart")
+end)
+
+--// Main Loop
+RunService.RenderStepped:Connect(UpdateESP)
+
+--// Notify Test
+pcall(function()
+    game:GetService("StarterGui"):SetCore("SendNotification", {
+        Title = "Nyx v1.1",
+        Text = "ESP Loaded | TeamCheck: ON | Notify: WORK",
+        Duration = 5,
+        Icon = "rbxassetid://95816097006870"
+    })
+end)
+
+print("Nyx v1.1 | ESP Loaded | TeamCheck: ON | Notify: WORK")
